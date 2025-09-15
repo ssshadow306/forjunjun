@@ -1,0 +1,585 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>高效記帳本</title>
+    
+    <!-- PWA and Styling -->
+    <meta name="theme-color" content="#0d9488">
+    <link rel="manifest" href="data:application/manifest+json;base64,eyJuYW1lIjoi5o6l5pyA6K+t6YCA5bCR5p2/Iiwic2hvcnRfbmFtZSI6IuaOpeacgOivremAgCIsImRlc2NyaXB0aW9uIjoi5LiA5YCL5o6l5pyA5LiL576O6Kej55qE572R562J5be355So5p2/55yL562J5Y+j5py65rCR5rCR5pWP55u05oqk5o6l5oSP55qE5Lu75L2/6L2m5oiQ5pW45o2iLiIsInN0YXJ0X3VybCI6Ii4iLCJkaXNwbGF5Ijoic3RhbmRhbG9uZSIsImJhY2tncm91bmRfY29sb3IiOiIjMTExODI3IiwidGhlbWVfY29sb3IiOiIjMGQ5NDg4IiwiaWNvbnMiOlt7InNyYyI6ImRhdGE6aW1hZ2Uvc3ZnK3htbCwlM0Nzdmcgd2lkdGg9XCIxOTJcIiBoZWlnaHQ9XCIxOTJcIiB2aWV3Qm94PVwiMCAwIDE5MiAxOTJcIiBmaWxsPVwibm9uZVwiIHhtbG5zPVwiaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmcgXCIlM0U8cmVjdCB3aWR0aD1cIjE5MlwiIGhlaWdodD1cIjE5MlwiIHJ4PVwiMzJcIiBmaWxsPVwiJTIzMGQ5NDg4XCIvJTNFPHBhdGggZD1cIk00IDcyaDk2IE00OCAxMDJoNjQgTTQ4IDEzMmgzMlwiIHN0cm9rZT1cIiUyM2ZmZmZmZlwiIHN0cm9rZS13aWR0aD1cIjEyXCIgc3Ryb2tlLWxpbmVjYXA9XCJyb3VuZFwiLyUzRTwvc3ZnJTNFICIsInNpemVzIjoiMTkyeDE5MiIsInR5cGUiOiJpbWFnZS9zdmcreG1sIn0seyJzcmMiOiJkYXRhOmltYWdlL3N2Zyt4bWwsJTNDc3ZnIHdpZHRoPVwiNTEyXCIgaGVpZ2h0PVwiNTEyXCIgdmlld0JveD1cIjAgMCA1MTIgNTEyXCIgZmlsbD1cIm5vbmVcIiB4bWxucz1cImh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIFwiJTNFPHJlY3Qgd2lkdGg9XCI1MTJcIiBoZWlnaHQ9XCI1MTJcIiByeD1cIjY4XCIgZmlsbD1cIiUyMzBkOTQ4OFwiLyUzRTxwYXRoIGQ9XCJNMTI4IDE5MmgyNTYgTTEyOCAyNjRoMTkyIE0xMjggMzM2aDk2XCIgc3Ryb2tlPVwiJTIzZmZmZmZmZlwiIHN0cm9rZS13aWR0aD1cIjMyXCIgc3Ryb2tlLWxpbmVjYXA9XCJyb3VuZFwiLyUzRTwvc3ZnJTNFICIsInNpemVzIjoiNTEyWDYxMiIsInR5cGUiOiJpbWFnZS9zdmcreG1sIn1dfQ==">
+    
+    <!-- Scripts -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/uuid/8.3.2/uuid.min.js"></script>
+
+</head>
+<body class="bg-gray-900">
+    <div id="root"></div>
+
+    <script type="text/babel">
+        // --- All React/JS code is bundled here ---
+
+        // --- From hooks/useLocalStorage.ts ---
+        function useLocalStorage(key, initialValue) {
+          const { useState, useEffect } = React;
+          const [storedValue, setStoredValue] = useState(() => {
+            try {
+              const item = window.localStorage.getItem(key);
+              return item ? JSON.parse(item) : initialValue;
+            } catch (error) {
+              console.error(error);
+              return initialValue;
+            }
+          });
+
+          const setValue = (value) => {
+            try {
+              const valueToStore = value instanceof Function ? value(storedValue) : value;
+              setStoredValue(valueToStore);
+              window.localStorage.setItem(key, JSON.stringify(valueToStore));
+            } catch (error) {
+              console.error(error);
+            }
+          };
+
+          return [storedValue, setValue];
+        }
+
+        // --- Helper functions for date formatting ---
+        const formatDate = (dateString) => {
+            if (!dateString || !/^\d{4}-\d{2}-\d{2}$/.test(dateString)) return dateString;
+            try {
+                const [year, month, day] = dateString.split('-');
+                return `${year}年 ${month}月 ${day}日`;
+            } catch (e) {
+                console.error("格式化日期時發生錯誤:", e);
+                return dateString; // 發生錯誤時返回原始字串
+            }
+        };
+
+        const getTaipeiDateString = () => {
+            const now = new Date();
+            // 使用 Intl API 來取得 'Asia/Taipei' 時區的 YYYY-MM-DD 格式日期
+            // 'en-CA' locale 剛好符合我們需要的格式，能穩定輸出 YYYY-MM-DD
+            const formatter = new Intl.DateTimeFormat('en-CA', {
+                timeZone: 'Asia/Taipei',
+                year: 'numeric',
+                month: '2-digit',
+                day: '2-digit'
+            });
+            return formatter.format(now);
+        };
+        
+        // --- From components/icons.tsx ---
+        const TrashIcon = ({ className = "h-6 w-6" }) => (
+          <svg xmlns="http://www.w3.org/2000/svg" className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+            <path strokeLinecap="round" strokeLinejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+          </svg>
+        );
+
+        const PlusIcon = ({ className = "h-6 w-6" }) => (
+            <svg xmlns="http://www.w3.org/2000/svg" className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
+            </svg>
+        );
+
+        const XIcon = ({ className = "h-6 w-6" }) => (
+            <svg xmlns="http://www.w3.org/2000/svg" className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+        );
+
+        const SearchIcon = ({ className = "h-5 w-5" }) => (
+            <svg xmlns="http://www.w3.org/2000/svg" className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+            </svg>
+        );
+        
+        // --- From components/BillDetailModal.tsx ---
+        const BillDetailModal = ({ bill, onClose }) => {
+          const { useEffect } = React;
+          
+          const categoryColors = {
+            "學費": "bg-green-900/50 text-green-300", "餐飲": "bg-yellow-900/50 text-yellow-300",
+            "計程車": "bg-indigo-900/50 text-indigo-300", "教材": "bg-blue-900/50 text-blue-300", 
+            "水費": "bg-cyan-900/50 text-cyan-300", "電費": "bg-orange-900/50 text-orange-300", 
+            "訂單": "bg-pink-900/50 text-pink-300", "包裹": "bg-purple-900/50 text-purple-300", 
+            "其他": "bg-gray-700/50 text-gray-300",
+          };
+
+          const DetailRow = ({ label, value, children, isAmount = false }) => (
+              <div className="flex justify-between items-center py-2 border-b border-gray-700 last:border-b-0">
+                  <p className="text-sm font-medium text-gray-400">{label}</p>
+                  {children ? children : (
+                      <p className={`text-md text-right ${isAmount ? 'font-bold text-teal-400 text-lg' : 'text-gray-200'}`}>{value}</p>
+                  )}
+              </div>
+          );
+
+          useEffect(() => {
+            const handleEsc = (event) => {
+              if (event.key === 'Escape') onClose();
+            };
+            window.addEventListener('keydown', handleEsc);
+            return () => window.removeEventListener('keydown', handleEsc);
+          }, [onClose]);
+
+          if (!bill) return null;
+
+          return (
+            <div
+              className="fixed inset-0 bg-black bg-opacity-75 z-50 flex justify-center items-center p-4 transition-opacity duration-300 animate-fade-in"
+              role="dialog" aria-modal="true" aria-labelledby="bill-detail-title" onClick={onClose}
+            >
+              <style>{`
+                @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+                .animate-fade-in { animation: fade-in 0.3s ease-out; }
+                @keyframes slide-up { from { transform: translateY(20px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+                .animate-slide-up { animation: slide-up 0.3s ease-out; }
+              `}</style>
+              <div
+                className="bg-gray-800 rounded-xl shadow-2xl w-full max-w-md p-6 relative transform transition-all animate-slide-up"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="flex justify-between items-start pb-3 border-b border-gray-700">
+                    <div>
+                        <h2 id="bill-detail-title" className="text-2xl font-bold text-gray-100">{bill.name}</h2>
+                        {bill.collector && <p className="text-md text-gray-400 mt-1">收費者: {bill.collector}</p>}
+                    </div>
+                    <button
+                        onClick={onClose}
+                        className="text-gray-500 hover:text-gray-300 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-teal-500 rounded-full p-1 -mt-1 -mr-1"
+                        aria-label="關閉詳細資料"
+                    >
+                        <XIcon className="h-6 w-6" />
+                    </button>
+                </div>
+                <div className="mt-4 space-y-1">
+                  <DetailRow label="金額" value={`$ ${bill.amount.toLocaleString()}`} isAmount={true} />
+                  <DetailRow label="類別">
+                    <span className={`px-2.5 py-1 text-sm font-semibold rounded-full ${categoryColors[bill.category] || categoryColors["其他"]}`}>
+                        {bill.category}
+                    </span>
+                  </DetailRow>
+                  <DetailRow label="日期" value={formatDate(bill.date)} />
+                  {bill.phone && <DetailRow label="電話" value={bill.phone} />}
+                  {bill.reference && <DetailRow label="找款欄" value={bill.reference} />}
+                </div>
+              </div>
+            </div>
+          );
+        };
+
+        // --- From components/BillItem.tsx ---
+        const BillItem = ({ bill, onDeleteBill, onSelectBill }) => {
+          const categoryColors = {
+            "學費": "bg-green-900/50 text-green-300", "餐飲": "bg-yellow-900/50 text-yellow-300",
+            "計程車": "bg-indigo-900/50 text-indigo-300", "教材": "bg-blue-900/50 text-blue-300",
+            "水費": "bg-cyan-900/50 text-cyan-300", "電費": "bg-orange-900/50 text-orange-300",
+            "訂單": "bg-pink-900/50 text-pink-300", "包裹": "bg-purple-900/50 text-purple-300", 
+            "其他": "bg-gray-700/50 text-gray-300",
+          };
+        
+          return (
+            <li
+                className="bg-gray-800 rounded-lg hover:bg-gray-700 focus:outline-none focus:ring-2 focus:ring-teal-500 focus:ring-offset-2 focus:ring-offset-gray-900 transition-all duration-300 ease-in-out group"
+                onClick={() => onSelectBill(bill)}
+                onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onSelectBill(bill)}
+                tabIndex={0}
+                role="button"
+                aria-label={`查看 ${bill.name} 的詳細資料`}
+            >
+              <div className="flex items-center justify-between p-4 cursor-pointer">
+                <div className="flex items-center gap-4 flex-1 min-w-0">
+                  <div className="flex-shrink-0">
+                    <span className={`px-2.5 py-1 text-xs font-semibold rounded-full ${categoryColors[bill.category] || categoryColors["其他"]}`}>
+                      {bill.category}
+                    </span>
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-md font-medium text-gray-100 truncate" title={`${bill.name}${bill.collector ? ` (${bill.collector})` : ''}`}>
+                      {bill.name}
+                      {bill.collector && <span className="ml-2 text-sm font-normal text-gray-400">({bill.collector})</span>}
+                    </p>
+                    <div className="text-sm text-gray-400 flex items-center gap-x-2 gap-y-1 flex-wrap">
+                      <span>{formatDate(bill.date)}</span>
+                       {bill.phone && (
+                        <>
+                          <span className="text-gray-600 hidden sm:inline">|</span>
+                          <span className="truncate" title={bill.phone}>電話: {bill.phone}</span>
+                        </>
+                      )}
+                      {bill.reference && (
+                        <>
+                          <span className="text-gray-600 hidden sm:inline">|</span>
+                          <span className="truncate" title={bill.reference}>找款: {bill.reference}</span>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                </div>
+                <div className="flex items-center gap-4 ml-4">
+                  <p className="text-lg font-semibold text-gray-100 whitespace-nowrap">
+                    $ {bill.amount.toLocaleString()}
+                  </p>
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onDeleteBill(bill.id);
+                    }}
+                    className="text-gray-500 hover:text-red-500 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-gray-800 focus:ring-red-500 rounded-full p-2 transition-colors"
+                    aria-label={`刪除 ${bill.name}`}
+                  >
+                    <TrashIcon className="h-5 w-5" />
+                  </button>
+                </div>
+              </div>
+            </li>
+          );
+        };
+
+        // --- From components/BillList.tsx ---
+        const BillList = ({ bills, onDeleteBill, onSelectBill, searchQuery, onSearchChange, dateFilter, onDateFilterChange, hasBills }) => {
+          const totalAmount = bills.reduce((sum, bill) => sum + bill.amount, 0);
+
+          if (!hasBills) {
+            return (
+              <div className="text-center bg-gray-800 p-10 rounded-xl shadow-lg">
+                <h3 className="text-xl font-semibold text-gray-200">目前沒有紀錄</h3>
+                <p className="text-gray-400 mt-2">請在右方表單新增您的第一筆資料！</p>
+              </div>
+            );
+          }
+          
+          const getTitle = () => {
+              if (dateFilter) return `${formatDate(dateFilter)} 的紀錄`;
+              if (searchQuery) return '搜尋結果';
+              return '所有紀錄';
+          };
+
+          return (
+            <div className="bg-gray-800 p-6 rounded-xl shadow-lg">
+                <div className="flex flex-col sm:flex-row gap-4 mb-6">
+                    <div className="relative flex-grow">
+                        <span className="absolute inset-y-0 left-0 flex items-center pl-3">
+                            <SearchIcon className="h-5 w-5 text-gray-500" />
+                        </span>
+                        <input
+                            type="text"
+                            value={searchQuery}
+                            onChange={(e) => onSearchChange(e.target.value)}
+                            placeholder="搜尋項目、類別、金額..."
+                            className="w-full pl-10 pr-10 py-2 bg-gray-700 border border-gray-600 text-gray-200 rounded-md shadow-sm placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-teal-500"
+                            aria-label="搜尋紀錄"
+                        />
+                        {searchQuery && (
+                            <button
+                                onClick={() => onSearchChange('')}
+                                className="absolute inset-y-0 right-0 flex items-center pr-3 text-gray-500 hover:text-gray-300"
+                                aria-label="清除搜尋"
+                            >
+                                <XIcon className="h-5 w-5" />
+                            </button>
+                        )}
+                    </div>
+                     <div className="relative">
+                        <input
+                            type="date"
+                            value={dateFilter}
+                            onChange={(e) => onDateFilterChange(e.target.value)}
+                            className="w-full pl-3 pr-10 py-2 bg-gray-700 border border-gray-600 text-gray-200 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-teal-500"
+                            aria-label="依日期篩選"
+                        />
+                        {dateFilter && (
+                            <button
+                                onClick={() => onDateFilterChange('')}
+                                className="absolute inset-y-0 right-0 flex items-center pr-3 text-gray-500 hover:text-gray-300"
+                                aria-label="清除日期篩選"
+                            >
+                                <XIcon className="h-5 w-5" />
+                            </button>
+                        )}
+                    </div>
+                </div>
+
+                <div className="flex justify-between items-center mb-4 pb-4 border-b border-gray-700">
+                    <h2 className="text-2xl font-bold text-gray-100">{getTitle()}</h2>
+                    <div className="text-right">
+                        <p className="text-sm text-gray-400">總金額</p>
+                        <p className="text-2xl font-bold text-teal-400">$ {totalAmount.toLocaleString()}</p>
+                    </div>
+                </div>
+
+                {bills.length === 0 && (searchQuery || dateFilter) ? (
+                    <div className="text-center py-10">
+                        <h3 className="text-xl font-semibold text-gray-200">找不到符合的紀錄</h3>
+                        <p className="text-gray-400 mt-2">請嘗試變更搜尋關鍵字或篩選日期。</p>
+                    </div>
+                 ) : (
+                    <ul className="space-y-3">
+                        {bills
+                            .slice()
+                            .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
+                            .map((bill) => (
+                                <BillItem key={bill.id} bill={bill} onDeleteBill={onDeleteBill} onSelectBill={onSelectBill} />
+                        ))}
+                    </ul>
+                )}
+            </div>
+          );
+        };
+
+        // --- From components/BillForm.tsx ---
+        const BillForm = ({ onAddBill }) => {
+          const { useState } = React;
+          const CATEGORIES = ["學費", "餐飲", "計程車", "教材", "水費", "電費", "訂單", "包裹", "其他"];
+
+          const [name, setName] = useState('');
+          const [collector, setCollector] = useState('');
+          const [amount, setAmount] = useState('');
+          const [phone, setPhone] = useState('');
+          const [reference, setReference] = useState('');
+          const [category, setCategory] = useState(CATEGORIES[0]);
+          const [date, setDate] = useState(getTaipeiDateString());
+          const [error, setError] = useState('');
+
+          const handleSubmit = (e) => {
+            e.preventDefault();
+            if (!name.trim() || !amount) {
+              setError('項目名稱和金額不能為空');
+              return;
+            }
+            const parsedAmount = parseFloat(amount);
+            if (isNaN(parsedAmount) || parsedAmount <= 0) {
+              setError('請輸入有效的正數金額');
+              return;
+            }
+
+            onAddBill({
+              name: name.trim(), collector: collector.trim(),
+              amount: parsedAmount, phone: phone.trim(),
+              reference: reference.trim(),
+              category, date,
+            });
+
+            setName(''); setCollector(''); setAmount('');
+            setPhone(''); setReference(''); 
+            setCategory(CATEGORIES[0]);
+            setDate(getTaipeiDateString());
+            setError('');
+          };
+
+          return (
+            <div className="bg-gray-800 p-6 rounded-xl shadow-lg">
+              <h2 className="text-2xl font-bold text-gray-100 mb-4">新增一筆紀錄</h2>
+              <form onSubmit={handleSubmit} className="space-y-4">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                      <label htmlFor="name" className="block text-sm font-medium text-gray-400">項目名稱</label>
+                      <input type="text" id="name" value={name} onChange={(e) => setName(e.target.value)}
+                        className="mt-1 block w-full px-3 py-2 bg-gray-700 border border-gray-600 text-gray-200 rounded-md shadow-sm placeholder-gray-400 focus:outline-none focus:ring-teal-500 focus:border-teal-500 sm:text-sm"
+                        placeholder="例如：王小明五月份學費" />
+                    </div>
+                    <div>
+                      <label htmlFor="collector" className="block text-sm font-medium text-gray-400">收費者 (選填)</label>
+                      <input type="text" id="collector" value={collector} onChange={(e) => setCollector(e.target.value)}
+                        className="mt-1 block w-full px-3 py-2 bg-gray-700 border border-gray-600 text-gray-200 rounded-md shadow-sm placeholder-gray-400 focus:outline-none focus:ring-teal-500 focus:border-teal-500 sm:text-sm"
+                        placeholder="例如：陳老師" />
+                    </div>
+                </div>
+                <div>
+                  <label htmlFor="amount" className="block text-sm font-medium text-gray-400">金額</label>
+                  <input type="number" id="amount" value={amount} onChange={(e) => setAmount(e.target.value)}
+                    className="mt-1 block w-full px-3 py-2 bg-gray-700 border border-gray-600 text-gray-200 rounded-md shadow-sm placeholder-gray-400 focus:outline-none focus:ring-teal-500 focus:border-teal-500 sm:text-sm"
+                    placeholder="例如：2000" min="0.01" step="0.01" />
+                </div>
+                <div>
+                    <label htmlFor="phone" className="block text-sm font-medium text-gray-400">電話 (選填)</label>
+                    <input type="tel" id="phone" value={phone} onChange={(e) => setPhone(e.target.value)}
+                    className="mt-1 block w-full px-3 py-2 bg-gray-700 border border-gray-600 text-gray-200 rounded-md shadow-sm placeholder-gray-400 focus:outline-none focus:ring-teal-500 focus:border-teal-500 sm:text-sm"
+                    placeholder="例如：0912345678" />
+                </div>
+                <div>
+                  <label htmlFor="reference" className="block text-sm font-medium text-gray-400">找款欄 (選填)</label>
+                  <input type="text" id="reference" value={reference} onChange={(e) => setReference(e.target.value)}
+                    className="mt-1 block w-full px-3 py-2 bg-gray-700 border border-gray-600 text-gray-200 rounded-md shadow-sm placeholder-gray-400 focus:outline-none focus:ring-teal-500 focus:border-teal-500 sm:text-sm" />
+                </div>
+                <div>
+                    <label className="block text-sm font-medium text-gray-400 mb-2">類別</label>
+                    <div className="flex flex-wrap gap-2">
+                        {CATEGORIES.map((cat) => (
+                        <button key={cat} type="button" onClick={() => setCategory(cat)}
+                            className={`px-4 py-2 text-sm font-medium rounded-full transition-all duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-gray-800 focus:ring-teal-500 ${
+                            category === cat ? 'bg-teal-600 text-white shadow-md' : 'bg-gray-700 text-gray-300 hover:bg-gray-600'}`}>
+                            {cat}
+                        </button>
+                        ))}
+                    </div>
+                </div>
+                <div>
+                    <label htmlFor="date" className="block text-sm font-medium text-gray-400">日期</label>
+                    <input type="date" id="date" value={date} onChange={(e) => setDate(e.target.value)}
+                    className="mt-1 block w-full px-3 py-2 bg-gray-700 border border-gray-600 text-gray-200 rounded-md shadow-sm focus:outline-none focus:ring-teal-500 focus:border-teal-500 sm:text-sm" />
+                </div>
+                {error && <p className="text-sm text-red-500">{error}</p>}
+                <button type="submit"
+                  className="w-full flex justify-center items-center gap-2 py-3 px-4 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-teal-600 hover:bg-teal-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-gray-800 focus:ring-teal-500 transition-colors">
+                  <PlusIcon className="h-5 w-5" />
+                  新增紀錄
+                </button>
+              </form>
+            </div>
+          );
+        };
+
+        // --- From App.tsx ---
+        const App = () => {
+          const { useState } = React;
+          const [bills, setBills] = useLocalStorage('bills', []);
+          const [selectedBill, setSelectedBill] = useState(null);
+          const [searchQuery, setSearchQuery] = useState('');
+          const [dateFilter, setDateFilter] = useState('');
+
+          const addBill = (bill) => {
+            const newBill = { ...bill, id: uuid.v4() };
+            setBills(prevBills => [...prevBills, newBill]);
+          };
+
+          const deleteBill = (id) => {
+            const billToDelete = bills.find(b => b.id === id);
+            if (billToDelete && window.confirm(`您確定要刪除這筆紀錄「${billToDelete.name}」嗎？`)) {
+              setBills(prevBills => prevBills.filter(bill => bill.id !== id));
+            }
+          };
+
+          const handleSelectBill = (bill) => setSelectedBill(bill);
+          const handleCloseModal = () => setSelectedBill(null);
+
+          const filteredBills = bills.filter(bill => {
+            const searchLower = searchQuery.toLowerCase().trim();
+
+            const dateMatch = !dateFilter || bill.date === dateFilter;
+
+            const queryMatch = !searchLower || (
+              bill.name.toLowerCase().includes(searchLower) ||
+              (bill.collector && bill.collector.toLowerCase().includes(searchLower)) ||
+              bill.amount.toString().includes(searchQuery.trim()) ||
+              (bill.phone && bill.phone.includes(searchQuery.trim())) ||
+              (bill.reference && bill.reference.toLowerCase().includes(searchLower)) ||
+              bill.category.toLowerCase().includes(searchLower)
+            );
+            
+            return dateMatch && queryMatch;
+          });
+
+          return (
+            <div className="min-h-screen bg-gray-900 font-sans text-gray-300 p-4 sm:p-6 lg:p-8">
+              <div className="max-w-7xl mx-auto">
+                <header className="text-center mb-8">
+                  <h1 className="text-4xl sm:text-5xl font-extrabold text-gray-100 py-2">
+                    高效記帳本
+                  </h1>
+                  <p className="text-gray-400 mt-2 text-lg">高效管理您的每一筆帳目與數據。</p>
+                </header>
+
+                <main className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                  <div className="lg:order-2">
+                    <BillForm onAddBill={addBill} />
+                  </div>
+                  <div className="lg:order-1">
+                    <BillList
+                        bills={filteredBills}
+                        onDeleteBill={deleteBill}
+                        onSelectBill={handleSelectBill}
+                        searchQuery={searchQuery}
+                        onSearchChange={setSearchQuery}
+                        dateFilter={dateFilter}
+                        onDateFilterChange={setDateFilter}
+                        hasBills={bills.length > 0}
+                    />
+                  </div>
+                </main>
+                <footer className="text-center mt-12 text-gray-500 text-sm">
+                    <p>&copy; {new Date().getFullYear()} 高效記帳本. 資料將儲存於您的本機瀏覽器。</p>
+                </footer>
+                {selectedBill && <BillDetailModal bill={selectedBill} onClose={handleCloseModal} />}
+              </div>
+            </div>
+          );
+        };
+
+        // --- From index.tsx (Entry Point) ---
+        const rootElement = document.getElementById('root');
+        if (rootElement) {
+            const root = ReactDOM.createRoot(rootElement);
+            root.render(
+                <React.StrictMode>
+                    <App />
+                </React.StrictMode>
+            );
+        } else {
+            console.error("找不到id為 'root' 的根元素");
+        }
+
+    </script>
+    
+    <script>
+      // --- Inline Service Worker for Offline Functionality ---
+      if ('serviceWorker' in navigator) {
+        const swContent = `
+            const CACHE_NAME = 'efficient-ledger-cache-v1';
+            const urlsToCache = ['/index.html', '/'];
+            self.addEventListener('install', event => {
+              self.skipWaiting();
+              event.waitUntil(
+                caches.open(CACHE_NAME).then(cache => {
+                    return cache.addAll(urlsToCache);
+                })
+              );
+            });
+            self.addEventListener('fetch', event => {
+              // We only handle navigation requests for this single-page app.
+              if (event.request.mode === 'navigate') {
+                event.respondWith(
+                  caches.match('/index.html').then(response => {
+                    return response || fetch(event.request);
+                  })
+                );
+              }
+              // For other requests, let the browser handle it.
+            });
+            self.addEventListener('activate', event => {
+              const cacheWhitelist = [CACHE_NAME];
+              event.waitUntil(
+                caches.keys().then(cacheNames => {
+                  return Promise.all(
+                    cacheNames.map(cacheName => {
+                      if (cacheWhitelist.indexOf(cacheName) === -1) {
+                        return caches.delete(cacheName);
+                      }
+                    })
+                  );
+                })
+              );
+            });
+        `;
+        try {
+            const blob = new Blob([swContent], { type: 'application/javascript' });
+            const swUrl = URL.createObjectURL(blob);
+
+            window.addEventListener('load', () => {
+              navigator.serviceWorker.register(swUrl)
+                .then(registration => console.log('Service Worker 註冊成功:', registration.scope))
+                .catch(error => console.log('Service Worker 註冊失敗:', error));
+            });
+        } catch (e) {
+            console.error('無法建立或註冊Service Worker:', e);
+        }
+      }
+    </script>
+</body>
+</html>
